@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../post/post_like_button.dart';
+import '../services/user_cache.dart'; // <-- new import
 
 class CommunityDetailPage extends StatefulWidget {
   final Map<String, dynamic> community;
@@ -12,17 +14,14 @@ class CommunityDetailPage extends StatefulWidget {
 class _CommunityDetailPageState extends State<CommunityDetailPage> {
   final postController = TextEditingController();
   bool posting = false;
-  List<Map<String, dynamic>> posts = [];
-  RealtimeChannel? _channel;
+  final supabase = Supabase.instance.client;
 
   Future<void> addPost() async {
     if (postController.text.trim().isEmpty) return;
     setState(() => posting = true);
 
     try {
-      final supabase = Supabase.instance.client;
       final user = supabase.auth.currentUser;
-
       if (user == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('You must be logged in to post')),
@@ -46,52 +45,18 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
     }
   }
 
-  Future<void> _reloadPosts() async {
-    final supabase = Supabase.instance.client;
-    final data = await supabase
+  Stream<List<Map<String, dynamic>>> postsStream() {
+    return supabase
         .from('posts')
-        .select('id, content, created_at, users(name)')
+        .stream(primaryKey: ['id'])
         .eq('community_id', widget.community['id'])
-        .order('created_at', ascending: false);
-
-    setState(() {
-      posts = List<Map<String, dynamic>>.from(data);
-    });
-  }
-
-  void _subscribeToRealtime() {
-    final supabase = Supabase.instance.client;
-    _channel = supabase.channel('posts_channel_${widget.community['id']}')
-      ..onPostgresChanges(
-        event: PostgresChangeEvent.insert,
-        schema: 'public',
-        table: 'posts',
-        filter: PostgresChangeFilter(
-          column: 'community_id',
-          type: PostgresChangeFilterType.eq,
-          value: widget.community['id'],
-        ),
-        callback: (payload) {
-          final newPost = Map<String, dynamic>.from(payload.newRecord);
-          setState(() => posts.insert(0, newPost));
-        },
-      )
-      ..subscribe();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _reloadPosts();
-    _subscribeToRealtime();
+        .order('created_at', ascending: false)
+        .map((data) => List<Map<String, dynamic>>.from(data));
   }
 
   @override
   void dispose() {
     postController.dispose();
-    if (_channel != null) {
-      Supabase.instance.client.removeChannel(_channel!);
-    }
     super.dispose();
   }
 
@@ -126,40 +91,63 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
 
           // --- Posts list ---
           Expanded(
-            child: posts.isEmpty
-                ? const Center(child: Text('No posts yet. Be the first!'))
-                : ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: posts.length,
-              itemBuilder: (context, index) {
-                final post = posts[index];
-                final author = post['users']?['name'] ?? 'Unknown';
-                final content = post['content'] ?? '';
-                final createdAt = DateTime.tryParse(post['created_at'] ?? '');
-                final timeText = createdAt != null
-                    ? '${createdAt.day}/${createdAt.month} ${createdAt.hour}:${createdAt.minute.toString().padLeft(2, '0')}'
-                    : '';
+            child: StreamBuilder<List<Map<String, dynamic>>>(
+              stream: postsStream(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(child: Text('Error: ${snapshot.error}'));
+                }
+                if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                  return const Center(child: Text('No posts yet. Be the first!'));
+                }
 
-                return Card(
-                  margin: const EdgeInsets.symmetric(vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(author, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            Text(timeText, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(content, style: const TextStyle(fontSize: 15)),
-                      ],
-                    ),
-                  ),
+                final posts = snapshot.data!;
+                return ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: posts.length,
+                  itemBuilder: (context, index) {
+                    final post = posts[index];
+                    final content = post['content'] ?? '';
+                    final createdAt = DateTime.tryParse(post['created_at'] ?? '');
+                    final timeText = createdAt != null
+                        ? '${createdAt.day}/${createdAt.month} ${createdAt.hour}:${createdAt.minute.toString().padLeft(2, '0')}'
+                        : '';
+                    final userId = post['user_id'];
+
+                    return FutureBuilder<String>(
+                      future: UserCache.getName(userId),
+                      builder: (context, nameSnapshot) {
+                        final author = nameSnapshot.data ?? '...';
+
+                        return Card(
+                          margin: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(author, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    Text(timeText, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(content, style: const TextStyle(fontSize: 15)),
+                                const SizedBox(height: 8),
+                                PostLikeButton(postId: post['id']),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
                 );
               },
             ),
