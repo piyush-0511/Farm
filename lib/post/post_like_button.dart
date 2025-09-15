@@ -18,7 +18,19 @@ class _PostLikeButtonState extends State<PostLikeButton> {
 
   Future<void> _loadLikes() async {
     final user = supabase.auth.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      // If not logged in, just load total likes
+      final likesResponse = await supabase
+          .from('likes')
+          .select('id')
+          .eq('post_id', widget.postId);
+      setState(() {
+        likeCount = (likesResponse as List).length;
+        isLiked = false;
+        loading = false;
+      });
+      return;
+    }
 
     final likesResponse = await supabase
         .from('likes')
@@ -61,7 +73,7 @@ class _PostLikeButtonState extends State<PostLikeButton> {
         'user_id': user.id,
       });
     }
-
+    // Re-fetch to update UI
     await _loadLikes();
   }
 
@@ -75,8 +87,12 @@ class _PostLikeButtonState extends State<PostLikeButton> {
   Widget build(BuildContext context) {
     if (loading) {
       return const Padding(
-        padding: EdgeInsets.only(top: 4),
-        child: CircularProgressIndicator(strokeWidth: 1),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
       );
     }
 
@@ -86,10 +102,13 @@ class _PostLikeButtonState extends State<PostLikeButton> {
           onPressed: _toggleLike,
           icon: Icon(
             isLiked ? Icons.favorite : Icons.favorite_border,
-            color: isLiked ? Colors.red : Colors.grey,
+            color: isLiked ? Colors.red : Colors.grey[700],
           ),
         ),
-        Text('$likeCount'),
+        Text(
+          '$likeCount',
+          style: const TextStyle(fontSize: 16),
+        ),
       ],
     );
   }

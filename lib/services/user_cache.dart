@@ -1,20 +1,25 @@
-// lib/services/user_cache.dart
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class UserCache {
-  static final Map<String, String> _cache = {};
+  // ✅ Singleton instance
+  UserCache._();
+  static final UserCache instance = UserCache._();
 
-  static Future<String> getName(String userId) async {
-    if (_cache.containsKey(userId)) return _cache[userId]!;
+  final _supabase = Supabase.instance.client;
+  final Map<String, String> _cache = {};
 
-    final supabase = Supabase.instance.client;
-    final res = await supabase
+  Future<String> getUserName(String userId) async {
+    if (_cache.containsKey(userId)) {
+      return _cache[userId]!;
+    }
+
+    final data = await _supabase
         .from('users')
         .select('name')
         .eq('id', userId)
         .maybeSingle();
 
-    final name = res != null ? res['name'] as String : 'Unknown';
+    final name = data?['name'] ?? 'Unknown';
     _cache[userId] = name;
     return name;
   }

@@ -26,8 +26,6 @@ class _SignupPageState extends State<SignupPage> {
 
       final user = authResponse.user;
       if (user != null) {
-        // The trigger already inserts id+email into users.
-        // Optional: update the name field right after.
         await supabase.from('users').update({
           'name': nameController.text.trim(),
         }).eq('id', user.id);
@@ -51,20 +49,66 @@ class _SignupPageState extends State<SignupPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign Up')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
-            TextField(controller: emailController, decoration: const InputDecoration(labelText: 'Email')),
-            TextField(controller: passwordController, decoration: const InputDecoration(labelText: 'Password'), obscureText: true),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: loading ? null : signup,
-              child: loading ? const CircularProgressIndicator() : const Text('Sign Up'),
+      appBar: AppBar(title: const Text('Join Our Community')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.spa,
+                  size: 80,
+                  color: Color(0xFF4CAF50),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Create Your Account',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF4CAF50),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    prefixIcon: Icon(Icons.person),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: emailController,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    prefixIcon: Icon(Icons.email),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: passwordController,
+                  decoration: const InputDecoration(
+                    labelText: 'Password',
+                    prefixIcon: Icon(Icons.lock),
+                  ),
+                  obscureText: true,
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: loading ? null : signup,
+                    child: loading
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text('Sign Up'),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
