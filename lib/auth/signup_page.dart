@@ -19,28 +19,33 @@ class _SignupPageState extends State<SignupPage> {
     try {
       final supabase = Supabase.instance.client;
 
+      // Sign up with name in metadata - the trigger will handle profile creation
       final authResponse = await supabase.auth.signUp(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
+        data: {
+          'name': nameController.text.trim(), // This gets stored in raw_user_meta_data
+        },
       );
 
       final user = authResponse.user;
       if (user != null) {
-        await supabase.from('users').update({
-          'name': nameController.text.trim(),
-        }).eq('id', user.id);
-
+        // No need to manually insert into users table - trigger handles it
         if (context.mounted) {
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(builder: (_) => const CommunityListPage()),
           );
         }
+      } else {
+        throw Exception('User creation failed');
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Signup failed: $e')),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Signup failed: $e')),
+        );
+      }
     } finally {
       setState(() => loading = false);
     }

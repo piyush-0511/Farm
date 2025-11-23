@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/scheduler.dart';
 
 class PostLikeButton extends StatefulWidget {
   final String postId;
@@ -9,12 +10,34 @@ class PostLikeButton extends StatefulWidget {
   State<PostLikeButton> createState() => _PostLikeButtonState();
 }
 
-class _PostLikeButtonState extends State<PostLikeButton> {
+class _PostLikeButtonState extends State<PostLikeButton> with SingleTickerProviderStateMixin {
   int likeCount = 0;
   bool isLiked = false;
   bool loading = true;
+  late AnimationController _animationController;
+  late Animation<double> _scaleAnimation;
 
   final supabase = Supabase.instance.client;
+
+  @override
+  void initState() {
+    super.initState();
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.elasticOut,
+    ));
+    _loadLikes();
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
+  }
 
   Future<void> _loadLikes() async {
     final user = supabase.auth.currentUser;
@@ -72,15 +95,10 @@ class _PostLikeButtonState extends State<PostLikeButton> {
         'post_id': widget.postId,
         'user_id': user.id,
       });
+      _animationController.forward(from: 0.0); // Trigger the bounce animation
     }
     // Re-fetch to update UI
     await _loadLikes();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _loadLikes();
   }
 
   @override
@@ -98,16 +116,25 @@ class _PostLikeButtonState extends State<PostLikeButton> {
 
     return Row(
       children: [
-        IconButton(
-          onPressed: _toggleLike,
-          icon: Icon(
-            isLiked ? Icons.favorite : Icons.favorite_border,
-            color: isLiked ? Colors.red : Colors.grey[700],
+        GestureDetector(
+          onTap: _toggleLike,
+          child: ScaleTransition(
+            scale: _scaleAnimation,
+            child: Icon(
+              isLiked ? Icons.favorite : Icons.favorite_border,
+              color: isLiked ? Colors.pink : Colors.grey[700],
+              size: 24,
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
-          '$likeCount',
-          style: const TextStyle(fontSize: 16),
+          likeCount.toString(),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'Nunito',
+          ),
         ),
       ],
     );
